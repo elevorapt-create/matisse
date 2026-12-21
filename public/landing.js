@@ -63,7 +63,6 @@ function enableCarousel(rail) {
  });
 }
 enableCarousel(document.querySelector('#service-rail'));
-enableCarousel(document.querySelector('#professional-rail'));
 document.querySelector('#load-map').addEventListener('click',()=>{
  const frame=document.createElement('iframe');
  frame.title='Localização da Matisse By Jaine Matos em Vila Nova de Gaia';

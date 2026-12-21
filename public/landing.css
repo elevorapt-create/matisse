@@ -35,7 +35,7 @@
 .landing .hero-frame{background:linear-gradient(110deg,#49362f,#281d18 58%)}
 .landing .hero-background{left:auto;width:61%;object-position:50% 55%;mask-image:linear-gradient(90deg,transparent,#000 34%)}
 .landing .about .care-photo img{object-position:center 25%}
-.landing .editorial-feature img{object-position:50% 32%}
+.landing .editorial-feature img{object-position:50% 20%}
 .landing .service:nth-child(n)>img,.landing .editorial-strip img:nth-child(n){object-position:50% 30%}
 .landing .detail-image img{object-position:50% 27%}
 .landing .detail-image img[src$="mechas.webp"]{object-position:50% 48%}
