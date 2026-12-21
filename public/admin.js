@@ -2,7 +2,7 @@ const $=s=>document.querySelector(s);let data=null;
 function el(tag,text,className){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(className)n.className=className;return n;}
 async function api(path,method='GET',body){const r=await fetch('/api/admin/'+path,{method,headers:method==='GET'?{}:{'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});const b=await r.json();if(!r.ok){if(r.status===401){document.querySelectorAll('dialog[open]').forEach(d=>d.close());$('#leads').replaceChildren();$('#crm').hidden=true;$('#login').hidden=false;}throw new Error(b.error||'Não foi possível concluir.');}return b;}
 let revision=0;
-async function load(){const current=++revision;try{const next=await api('leads');if(current!==revision)return;data=next;$('#login').hidden=true;$('#crm').hidden=false;$('#crm-status').textContent='';renderStats();render();}catch(e){$('#login-status').textContent=e.message;$('#crm-status').textContent=e.message;}}
+async function load(){const current=++revision;try{const next=await api('leads');if(current!==revision)return;data=next;$('#login').hidden=true;$('#crm').hidden=false;$('#crm-status').textContent='';renderStats();showView();}catch(e){$('#login-status').textContent=e.message;$('#crm-status').textContent=e.message;}}
 $('#login-form').onsubmit=async e=>{e.preventDefault();const button=e.target.querySelector('button');button.disabled=true;try{await api('login','POST',{password:$('#password').value});$('#password').value='';await load();}catch(error){$('#login-status').textContent=error.message;}finally{button.disabled=false;}};
 $('#logout').onclick=async()=>{try{await api('logout','POST',{});revision++;data=null;$('#groups').replaceChildren();$('#stats').replaceChildren();$('#leads').replaceChildren();$('#crm').hidden=true;$('#login').hidden=false;$('#login-status').textContent='Sessão terminada.';}catch(e){$('#crm-status').textContent=e.message;}};
 function renderStats(){
@@ -33,9 +33,21 @@ function render(){
  const query=$('#search').value.trim().toLocaleLowerCase('pt-PT'),status=$('#status-filter').value;
  const rows=data.leads.filter(l=>(!status||l.status===status)&&[l.name,l.email,l.phone,l.service].join(' ').toLocaleLowerCase('pt-PT').includes(query));
  const board=$('#leads');
+ const list=location.hash==='#leads-lista';
+ board.classList.toggle('directory',list);
+ board.setAttribute('aria-label',list?'Lista de leads':'Pipeline de contactos');
  const scroll=board.scrollLeft;
  board.replaceChildren();
- $('#lead-count').textContent=rows.length+(rows.length===1?' pedido':' pedidos')+(data.total>data.leads.length?' · Apenas os '+data.limit+' mais recentes no quadro':'')+' · Arraste um cartão ou escolha a etapa no menu.';
+ $('#lead-count').textContent=rows.length+(rows.length===1?' pedido':' pedidos')+(data.total>data.leads.length?' · Apenas os '+data.limit+' mais recentes no quadro':'')+(list?'':' · Arraste um cartão ou escolha a etapa no menu.');
+ if(list){
+  for(const lead of rows){
+   const card=makeCard(lead);
+   card.draggable=false;
+   board.append(card);
+  }
+  if(!rows.length)board.append(el('p','Nenhum contacto encontrado.','empty'));
+  return;
+ }
  for(const [index,stage] of data.statuses.entries()){
   if(status&&status!==stage)continue;
   const lane=el('section',undefined,'lane stage-'+index);
@@ -89,7 +101,7 @@ function makeCard(lead){
  const history=el('div');let fetched=false;details.ontoggle=async()=>{if(details.open&&!fetched){try{const list=await api('leads/'+lead.id+'/history');history.replaceChildren();for(const row of list)history.append(el('p',new Date(row.created_at).toLocaleString('pt-PT')+' · '+row.action),el('pre',row.detail));fetched=true;}catch(e){history.textContent=e.message;}}};details.append(history);
  const remove=el('button','Eliminar dados deste pedido','button secondary');remove.onclick=async()=>{if(!confirm('Eliminar os dados pessoais e o histórico deste pedido? Esta ação é permanente.'))return;try{await api('leads/'+lead.id,'DELETE',{});await load();}catch(e){$('#crm-status').textContent=e.message;}};details.append(remove);addActions(card,lead,select);card.append(details);return card;
 }
-$('#search').oninput=()=>data&&render();$('#status-filter').onchange=()=>{if(data){render();$('#leads').scrollLeft=0;}};$('#refresh').onclick=load;load();
+$('#search').oninput=()=>data&&render();$('#status-filter').onchange=()=>{if(data){render();$('#leads').scrollLeft=0;}};$('#refresh').onclick=load;
 
 const leadForm=$('#lead-form'), serviceForm=$('#service-form');
 let editing=null, serviceId=null;
@@ -153,7 +165,7 @@ serviceForm.onreset=()=>{
  $('#save-service').textContent='Criar serviço';
  serviceForm.querySelector('[role=alert]').textContent='';
 };
-$('#services').onclick=()=>{serviceForm.reset();listServices();$('#catalog').showModal();};
+
 for(const form of [serviceForm,leadForm]){
  form.onsubmit=async e=>{
   e.preventDefault();
@@ -170,7 +182,6 @@ for(const form of [serviceForm,leadForm]){
     await api('services','POST',{...body,id:serviceId});
     serviceForm.reset();
     await load();
-    listServices();
    }else{
     await api(editing?'leads/'+editing.id:'leads',editing?'PUT':'POST',{...body,updated_at:editing?.updated_at});
     $('#editor').close();
@@ -181,3 +192,27 @@ for(const form of [serviceForm,leadForm]){
   finally{button.disabled=false;}
  };
 }
+const menu=[...document.querySelectorAll('.sidebar nav a')];
+function showView(){
+ const active=menu.find(a=>a.hash===location.hash)||menu[1];
+ for(const link of menu){
+  if(link===active)link.setAttribute('aria-current','page');
+  else link.removeAttribute('aria-current');
+ }
+ $('#page-title').textContent=active.textContent;
+ document.title=active.textContent+' | Matisse CRM';
+ $('#overview').hidden=active!==menu[0];
+ $('#catalog').hidden=active!==menu[2];
+ $('#contacts').hidden=!$('#overview').hidden||!$('#catalog').hidden;
+ $('#add-lead').hidden=!$('#catalog').hidden;
+ if(!$('#catalog').hidden)listServices();
+ if(!$('#contacts').hidden)render();
+}
+window.addEventListener('hashchange',()=>{
+ if(!data||$('#crm').hidden)return;
+ $('#crm-status').textContent='';
+ serviceForm.reset();
+ showView();
+ window.scrollTo({top:0,behavior:'instant'});
+});
+load();

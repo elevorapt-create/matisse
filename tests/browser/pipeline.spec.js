@@ -19,3 +19,19 @@ test('pipeline: arrastar, pesquisar e mudar de etapa no telemóvel',async({page}
  await expect(page.locator('.stage-4')).toContainText('Ana Silva');
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(390);
 });
+
+test('menu do CRM em computador e telemóvel',async({page})=>{
+ const statuses=['Novo lead'];
+ const leads=[{name:'Ana Silva',phone:'912345678',status:statuses[0],service:'Corte',created_at:Date.now()}];
+ await page.route('**/api/admin/**',route=>route.fulfill({json:{leads,statuses,total:1,groups:{statuses:[],services:[],sources:[]},catalog:[{name:'Corte'}]}}));
+ await page.goto('/admin');
+ for(const width of [1440,375]){
+  await page.setViewportSize({width,height:830});
+  for(const [name,target] of [['Visão geral','#stats'],['Serviços','#items'],['Leads','.directory .ticket'],['Pipeline','.lane']]){
+   await page.getByRole('link',{name,exact:true}).click();
+   await expect(page.locator(target)).toBeVisible();
+   await expect(page.locator('[aria-current=page]')).toHaveText(name);
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
+  }
+ }
+});

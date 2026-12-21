@@ -12,7 +12,7 @@ test('cadastro, catálogo, WhatsApp e edição local',async({page,baseURL})=>{
  await page.fill('#service-form [name=price]','49,90');
  await page.click('#save-service');
  await expect(page.locator('#items')).toContainText(name);
- await page.click('#catalog .cancel');
+ await page.click('a[href="#pipeline"]');
  await page.click('#add-lead');
  await page.fill('#editor [name=name]',name);
  await page.fill('#editor [name=phone]','912 345 678');
