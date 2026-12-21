@@ -150,7 +150,13 @@ async function handle(req, env) {
    for (const [key, col] of [['services','service'],['sources','source'],['statuses','status']]) groups[key] = (await env.DB.prepare(`SELECT ${col} AS label,count(*) AS count FROM leads GROUP BY ${col}`).all()).results;
    await audit(env,null,'view_leads',{}).run();
    const catalog=(await env.DB.prepare("SELECT * FROM services ORDER BY name").all()).results;
-   return json({ catalog, leads:leads.results, total:count.total, groups, statuses:STATUSES, limit:500 });
+   // Include the full retained history, even when the board is capped at 500.
+   const report=await env.DB.prepare(`
+    SELECT l.created_at, l.status, l.service, l.source, l.price_cents,
+      (SELECT max(a.created_at) FROM audit a WHERE a.lead_id=l.id
+        AND a.action='status_changed') AS stage_at
+    FROM leads l`).all();
+   return json({ report:report.results, catalog, leads:leads.results, total:count.total, groups, statuses:STATUSES, limit:500 });
   }
   const match = path.match(/^\/api\/admin\/leads\/([a-f0-9-]{36})$/i);
   if (match && req.method === 'PATCH') {
