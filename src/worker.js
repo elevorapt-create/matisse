@@ -143,8 +143,12 @@ async function handle(req, env) {
    ]);
    return result.meta.changes?json({id}):json({error:'Pedido alterado ou eliminado. Atualize o quadro antes de editar.'},409);
   }
+  if(path==='/api/admin/latest'&&req.method==='GET'){
+   const latest=await env.DB.prepare('SELECT id FROM leads ORDER BY created_at DESC,rowid DESC LIMIT 1').first();
+   return json({id:latest?.id||null});
+  }
   if (path === '/api/admin/leads' && req.method === 'GET') {
-   const leads = await env.DB.prepare('SELECT * FROM leads ORDER BY created_at DESC LIMIT 500').all();
+   const leads = await env.DB.prepare('SELECT * FROM leads ORDER BY created_at DESC,rowid DESC LIMIT 500').all();
    const count = await env.DB.prepare('SELECT count(*) AS total FROM leads').first();
    const groups = {};
    for (const [key, col] of [['services','service'],['sources','source'],['statuses','status']]) groups[key] = (await env.DB.prepare(`SELECT ${col} AS label,count(*) AS count FROM leads GROUP BY ${col}`).all()).results;
@@ -156,7 +160,8 @@ async function handle(req, env) {
       (SELECT max(a.created_at) FROM audit a WHERE a.lead_id=l.id
         AND a.action='status_changed') AS stage_at
     FROM leads l`).all();
-   return json({ report:report.results, catalog, leads:leads.results, total:count.total, groups, statuses:STATUSES, limit:500 });
+   const agenda=await env.DB.prepare("SELECT id,name,phone,service,status,appointment_at,updated_at,price_cents FROM leads WHERE status='Marcação confirmada' ORDER BY appointment_at,name").all();
+   return json({ agenda:agenda.results, report:report.results, catalog, leads:leads.results, total:count.total, groups, statuses:STATUSES, limit:500 });
   }
   const match = path.match(/^\/api\/admin\/leads\/([a-f0-9-]{36})$/i);
   if (match && req.method === 'PATCH') {
@@ -164,14 +169,23 @@ async function handle(req, env) {
    if (!STATUSES.includes(b.status)) return json({ error: 'Estado inválido.' }, 422);
    const lead = await env.DB.prepare('SELECT * FROM leads WHERE id=?').bind(match[1]).first();
    if (!lead) return json({ error: 'Registo não encontrado.' }, 404);
-   if (lead.status === b.status) return json({ ok:true });
-   const stamp = new Date().toISOString();
-   const statements = [
-    env.DB.prepare('INSERT INTO audit SELECT ?,id,?,?,?,? FROM leads WHERE id=? AND status=?').bind(crypto.randomUUID(),'admin','status_changed',JSON.stringify({ from:lead.status,to:b.status }),stamp,lead.id,lead.status),
-    env.DB.prepare('UPDATE leads SET status=?,updated_at=? WHERE id=? AND status=?').bind(b.status,stamp,lead.id,lead.status)
+   const changed=lead.status!==b.status;
+   const slot=b.appointment_at===undefined?lead.appointment_at:b.appointment_at;
+   if(slot!==null){
+    const instant=new Date(slot+':00Z');
+    if(typeof slot!=='string'||!/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(slot)||!Number.isFinite(+instant)||instant.toISOString().slice(0,16)!==slot)
+     return json({error:'Indique uma data e hora válidas.'},422);
+   }
+   if(b.updated_at!==undefined&&lead.updated_at!==b.updated_at)return json({error:'O cartão foi alterado. Atualize o quadro.'},409);
+   if(!changed&&slot===lead.appointment_at)return json({ok:true});
+   const stamp=new Date().toISOString();
+   const detail=changed?{from:lead.status,to:b.status,appointment_at:slot}:{appointment_at:slot};
+   const statements=[
+    env.DB.prepare('INSERT INTO audit SELECT ?,id,?,?,?,? FROM leads WHERE id=? AND updated_at=?').bind(crypto.randomUUID(),'admin',changed?'status_changed':'Horário alterado',JSON.stringify(detail),stamp,lead.id,lead.updated_at),
+    env.DB.prepare('UPDATE leads SET status=?,appointment_at=?,updated_at=? WHERE id=? AND updated_at=?').bind(b.status,slot,stamp,lead.id,lead.updated_at)
    ];
    const name = b.status === 'Marcação confirmada' ? 'Schedule' : b.status === 'Serviço realizado' ? 'AppointmentAttended' : null;
-   if (name) statements.push(env.DB.prepare('INSERT OR IGNORE INTO events SELECT ?,id,?,?,? FROM leads WHERE id=? AND status=? AND analytics_consent=1').bind(`${lead.id}:${name}`,name,'server',stamp,lead.id,b.status));
+   if (changed && name) statements.push(env.DB.prepare('INSERT OR IGNORE INTO events SELECT ?,id,?,?,? FROM leads WHERE id=? AND status=? AND analytics_consent=1').bind(`${lead.id}:${name}`,name,'server',stamp,lead.id,b.status));
    const result = await env.DB.batch(statements);
    if (!result[1].meta.changes) return json({ error:'O pedido foi atualizado entretanto. Atualize a lista antes de tentar novamente.' },409);
    return json({ ok:true });

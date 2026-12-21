@@ -35,3 +35,19 @@ test('menu do CRM em computador e telemóvel',async({page})=>{
   }
  }
 });
+
+test('aviso de entrada externa sem repetir contactos conhecidos',async({page})=>{
+ const statuses=['Novo lead'];
+ const leads=[{id:'a',name:'Ana Silva',phone:'912345678',status:statuses[0],service:'Corte',created_at:Date.now()}];
+ await page.route('**/api/admin/**',route=>route.fulfill({json:route.request().url().endsWith('latest')?{id:leads[0].id}:{leads,statuses,report:leads,total:leads.length,agenda:[]}}));
+ await page.goto('/admin#agenda');
+ await expect(page.locator('#week-board .lane')).toHaveCount(7);
+ await expect(page.locator('.inbox')).toBeHidden();
+ leads.unshift({...leads[0],name:'Maria Lopes',id:'b'});
+ await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+ await expect(page.locator('#notice')).toHaveText('Novo lead recebido');
+ await page.click('#view-new');
+ await expect(page.locator('.ticket').first()).toContainText('Maria Lopes');
+ await page.click('#refresh');
+ await expect(page.locator('.inbox')).toBeHidden();
+});
