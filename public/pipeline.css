@@ -41,3 +41,25 @@ summary{cursor:pointer;font-size:12px;color:var(--red)}
  .lane{scroll-snap-align:start}
  .ticket select{min-height:44px;font-size:16px}
 }
+.tools,.actions,dialog footer,#items>div{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tools .button,dialog .button{margin:0;padding:10px 16px}
+#logout{border:0;color:var(--muted)}
+.amount{display:block;font:20px var(--serif);margin:10px 0}
+.actions>* ,#items button{border:0;padding:9px 10px;background:var(--soft);border-radius:7px;cursor:pointer;font:600 12px Arial}
+.actions a{background:#e2f5e9;color:#12643f;text-decoration:none}
+.actions>*:hover,#items button:hover{filter:brightness(.94)}
+#editor,#catalog{width:min(560px,95vw);max-height:92dvh;background:white;color:var(--ink);border:none;border-radius:16px;padding:24px;overflow:auto}
+dialog::backdrop{background:#23191170}
+dialog h2{font:30px var(--serif);margin:0 0 14px}
+dialog label{font:600 13px/1.5 Arial;display:block;margin-bottom:10px}
+dialog :is(input,textarea,select){margin-top:4px;font:15px Arial;padding:9px}
+dialog footer{background:white;padding:0;justify-content:flex-end;margin:12px 0}
+dialog p{font-size:13px}
+dialog [role=alert]{color:var(--red)}
+.pair{display:grid;grid-template-columns:55fr 45fr;gap:12px}
+.pair label{min-width:0}
+#items>div{border-top:1px solid var(--soft);padding:12px 0;font-size:13px}
+#items span{flex:1;overflow-wrap:anywhere}
+@media(max-width:850px){.admin-head{align-items:flex-start;flex-direction:column;gap:12px}.tools .button{padding:9px;font-size:12px}}
+@media(max-width:540px){.pair{display:block}#editor,#catalog{padding:16px}dialog :is(input,textarea,select){font-size:16px}}
+dialog footer{padding:0!important}

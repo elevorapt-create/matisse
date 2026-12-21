@@ -1,1 +1,26 @@
-<!doctype html><html lang="pt-PT"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Matisse | CRM</title><link rel="stylesheet" href="/styles.css"><script src="/admin.js" defer></script><link rel="stylesheet" href="/pipeline.css"></head><body><main><section id="login" class="admin-login"><p class="eyebrow">MATISSE · ÁREA RESERVADA</p><h1>Bem-vinda ao<br>seu espaço.</h1><form id="login-form"><label>Palavra-passe<input id="password" type="password" autocomplete="current-password" required maxlength="256"></label><button class="button">Entrar no CRM</button></form><p id="login-status" role="status"></p><a class="quiet" href="/">Voltar ao website</a></section><section id="crm" class="admin-shell" hidden><header class="admin-head"><div><p class="eyebrow">MATISSE  /  CRM</p><h1>Pipeline de contactos</h1></div><button id="logout" class="button secondary">Terminar sessão</button></header><p id="crm-status" role="status"></p><div id="stats" class="stats"></div><details class="report"><summary>Ver distribuição por serviço, origem e estado</summary><div id="groups" class="admin-grid"></div></details><div class="filters"><input id="search" type="search" aria-label="Pesquisar leads" placeholder="Nome, telefone, e-mail ou serviço"><select id="status-filter" aria-label="Filtrar por estado"><option value="">Todos os estados</option></select><button id="refresh" class="button secondary">Atualizar</button></div><p class="fine" id="lead-count"></p><div id="leads" aria-label="Pipeline de contactos" role="region" tabindex="0"></div></section></main></body></html>
+<!doctype html><html lang="pt-PT"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Matisse | CRM</title><link rel="stylesheet" href="/styles.css"><script src="/admin.js" defer></script><link rel="stylesheet" href="/pipeline.css"></head><body><main><section id="login" class="admin-login"><p class="eyebrow">MATISSE · ÁREA RESERVADA</p><h1>Bem-vinda ao<br>seu espaço.</h1><form id="login-form"><label>Palavra-passe<input id="password" type="password" autocomplete="current-password" required maxlength="256"></label><button class="button">Entrar no CRM</button></form><p id="login-status" role="status"></p><a class="quiet" href="/">Voltar ao website</a></section><section id="crm" class="admin-shell" hidden><header class="admin-head"><div><p class="eyebrow">MATISSE  /  CRM</p><h1>Pipeline de contactos</h1></div><div class="tools"><button id="add-lead" class="button">+ Novo lead</button><button class="button secondary" id="services">Serviços</button><button id="logout" class="button secondary">Terminar sessão</button></div></header><p id="crm-status" role="status"></p><div id="stats" class="stats"></div><details class="report"><summary>Ver distribuição por serviço, origem e estado</summary><div id="groups" class="admin-grid"></div></details><div class="filters"><input id="search" type="search" aria-label="Pesquisar leads" placeholder="Nome, telefone, e-mail ou serviço"><select id="status-filter" aria-label="Filtrar por estado"><option value="">Todos os estados</option></select><button id="refresh" class="button secondary">Atualizar</button></div><p class="fine" id="lead-count"></p><div id="leads" aria-label="Pipeline de contactos" role="region" tabindex="0"></div></section><dialog id="editor" aria-labelledby="edit-title">
+<form id="lead-form">
+<h2 id="edit-title">Novo lead</h2>
+<label>Nome<input name="name" required minlength="2" maxlength="100"></label>
+<div class="pair"><label>WhatsApp<input type="tel" name="phone" placeholder="+351 912 345 678" maxlength="32" required></label>
+<label>E-mail (opcional)<input type="email" name="email" maxlength="254"></label></div>
+<div class="pair"><label>Serviço<select name="service" required></select></label>
+<label>Valor (€)<input name="price" inputmode="decimal" placeholder="A definir"></label></div>
+<label>Preferência de horário<input name="timing" maxlength="100"></label>
+<label>Objetivo<textarea name="goal" rows="2" maxlength="1000"></textarea></label>
+<label>Observações<textarea name="notes" rows="3" maxlength="2000"></textarea></label>
+<p role="alert"></p>
+<footer><button type="button" class="button secondary cancel">Cancelar</button><button class="button">Guardar lead</button></footer>
+</form></dialog>
+<dialog id="catalog" aria-labelledby="catalog-title">
+<h2 id="catalog-title">Serviços</h2>
+<p>O preço sugerido pode ser ajustado em cada cartão. Alterações à tabela não modificam pedidos anteriores.</p>
+<form id="service-form">
+<div class="pair"><label>Nome do serviço<input name="name" required maxlength="80"></label><label>Preço (€)<input name="price" inputmode="decimal" placeholder="A definir"></label></div>
+<p role="alert"></p>
+<footer><button class="button secondary" type="reset">Limpar</button><button class="button" id="save-service">Criar serviço</button></footer>
+</form>
+<div id="items"></div>
+<button type="button" class="button secondary cancel">Fechar</button>
+</dialog>
+</main></body></html>

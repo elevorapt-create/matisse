@@ -81,7 +81,7 @@ async function handle(req, env) {
   const source = utms.utm_source || 'direto';
   const stamp = new Date().toISOString();
   await env.DB.batch([
-   env.DB.prepare('INSERT OR IGNORE INTO leads(id,name,email,phone,service,timing,goal,notes,status,source,utms,cta,marketing_consent,analytics_consent,privacy_version,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(b.id,d.name,d.email,d.phone,d.service,d.timing,d.goal,d.notes,'Novo lead',source,JSON.stringify(utms),d.cta,b.marketingConsent === true ? 1 : 0,analytics ? 1 : 0,PRIVACY,stamp,stamp),
+   env.DB.prepare('INSERT OR IGNORE INTO leads(id,name,email,phone,service,timing,goal,notes,status,source,utms,cta,marketing_consent,analytics_consent,privacy_version,created_at,updated_at,price_cents) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,(SELECT price_cents FROM services WHERE name=?))').bind(b.id,d.name,d.email,d.phone,d.service,d.timing,d.goal,d.notes,'Novo lead',source,JSON.stringify(utms),d.cta,b.marketingConsent === true ? 1 : 0,analytics ? 1 : 0,PRIVACY,stamp,stamp,d.service),
    env.DB.prepare('INSERT OR IGNORE INTO audit SELECT ?,id,?,?,?,? FROM leads WHERE id=?').bind(`${b.id}:created`,'visitor','created',JSON.stringify({ privacyVersion: PRIVACY, marketing: b.marketingConsent === true, analytics }),stamp,b.id),
    ...(analytics ? [event(env,`${b.id}:Lead`,b.id,'Lead','server')] : [])
   ]);
@@ -109,13 +109,48 @@ async function handle(req, env) {
    await env.DB.batch([env.DB.prepare('DELETE FROM sessions WHERE id=?').bind(auth),audit(env,null,'logout',{})]);
    const res = json({ ok: true }); res.headers.set('Set-Cookie',sessionCookie(req,'',0)); return res;
   }
+  if (req.method==='POST' && ['/api/admin/services','/api/admin/leads'].includes(path) || req.method==='PUT' && /^\/api\/admin\/leads\/[a-f0-9-]{36}$/.test(path)) {
+   const b=await readBody(req);
+   const price=b.price_cents;
+   if(price!==null && (!Number.isSafeInteger(price)||price<0||price>99999999))return json({error:'Valor inválido.'},422);
+   const name=safeText(b.name,100);
+   if(path==='/api/admin/services'){
+    if(!name||name.length>80)return json({error:'Indique o nome do serviço.'},422);
+    const result=b.id
+     ?await env.DB.prepare('UPDATE services SET price_cents=? WHERE id=? AND name=?').bind(price,b.id,name).run()
+     :await env.DB.prepare('INSERT OR IGNORE INTO services(name,price_cents) VALUES(?,?)').bind(name,price).run();
+    return result.meta.changes?json({ok:true}):json({error:'Serviço duplicado ou desatualizado.'},409);
+   }
+   const create=req.method==='POST';
+   const id=create?crypto.randomUUID():path.split('/').pop();
+   const email=safeText(b.email,254),phone=safeText(b.phone,32),service=safeText(b.service,80);
+   const timing=safeText(b.timing,100),goal=safeText(b.goal,1000),notes=safeText(b.notes,2000);
+   if(name.length<2||!/^\+?[\d\s()-]+$/.test(phone)||!/^\d{7,15}$/.test(phone.replace(/\D/g,''))||email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+    return json({error:'Verifique o nome, o telefone e o e-mail.'},422);
+   if(!await env.DB.prepare('SELECT id FROM services WHERE name=?').bind(service).first())return json({error:'Selecione um serviço válido.'},422);
+   const stamp=new Date().toISOString();
+   if(create){
+    await env.DB.batch([
+     env.DB.prepare("INSERT INTO leads(id,name,email,phone,service,timing,goal,notes,price_cents,source,utms,cta,privacy_version,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,'Manual','{}','crm','Registo manual',?,?)").bind(id,name,email,phone,service,timing,goal,notes,price,stamp,stamp),
+     audit(env,id,'Registo manual',{})
+    ]);
+    return json({id},201);
+   }
+   if(!b.updated_at)return json({error:'Atualize o quadro.'},409);
+   const [result]=await env.DB.batch([
+    env.DB.prepare('UPDATE leads SET name=?,email=?,phone=?,service=?,timing=?,goal=?,notes=?,price_cents=?,updated_at=? WHERE id=? AND updated_at=?').bind(name,email,phone,service,timing,goal,notes,price,stamp,id,b.updated_at),
+    env.DB.prepare("INSERT INTO audit SELECT ?,?,'admin','Dados editados','{}',? WHERE changes()=1").bind(crypto.randomUUID(),id,stamp)
+   ]);
+   return result.meta.changes?json({id}):json({error:'Pedido alterado ou eliminado. Atualize o quadro antes de editar.'},409);
+  }
   if (path === '/api/admin/leads' && req.method === 'GET') {
    const leads = await env.DB.prepare('SELECT * FROM leads ORDER BY created_at DESC LIMIT 500').all();
    const count = await env.DB.prepare('SELECT count(*) AS total FROM leads').first();
    const groups = {};
    for (const [key, col] of [['services','service'],['sources','source'],['statuses','status']]) groups[key] = (await env.DB.prepare(`SELECT ${col} AS label,count(*) AS count FROM leads GROUP BY ${col}`).all()).results;
    await audit(env,null,'view_leads',{}).run();
-   return json({ leads:leads.results, total:count.total, groups, statuses:STATUSES, limit:500 });
+   const catalog=(await env.DB.prepare("SELECT * FROM services ORDER BY name").all()).results;
+   return json({ catalog, leads:leads.results, total:count.total, groups, statuses:STATUSES, limit:500 });
   }
   const match = path.match(/^\/api\/admin\/leads\/([a-f0-9-]{36})$/i);
   if (match && req.method === 'PATCH') {

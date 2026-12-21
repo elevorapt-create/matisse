@@ -1,6 +1,6 @@
 const $=s=>document.querySelector(s);let data=null;
 function el(tag,text,className){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(className)n.className=className;return n;}
-async function api(path,method='GET',body){const r=await fetch('/api/admin/'+path,{method,headers:method==='GET'?{}:{'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});const b=await r.json();if(!r.ok){if(r.status===401){$('#leads').replaceChildren();$('#crm').hidden=true;$('#login').hidden=false;}throw new Error(b.error||'Não foi possível concluir.');}return b;}
+async function api(path,method='GET',body){const r=await fetch('/api/admin/'+path,{method,headers:method==='GET'?{}:{'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});const b=await r.json();if(!r.ok){if(r.status===401){document.querySelectorAll('dialog[open]').forEach(d=>d.close());$('#leads').replaceChildren();$('#crm').hidden=true;$('#login').hidden=false;}throw new Error(b.error||'Não foi possível concluir.');}return b;}
 let revision=0;
 async function load(){const current=++revision;try{const next=await api('leads');if(current!==revision)return;data=next;$('#login').hidden=true;$('#crm').hidden=false;$('#crm-status').textContent='';renderStats();render();}catch(e){$('#login-status').textContent=e.message;$('#crm-status').textContent=e.message;}}
 $('#login-form').onsubmit=async e=>{e.preventDefault();const button=e.target.querySelector('button');button.disabled=true;try{await api('login','POST',{password:$('#password').value});$('#password').value='';await load();}catch(error){$('#login-status').textContent=error.message;}finally{button.disabled=false;}};
@@ -87,6 +87,97 @@ function makeCard(lead){
  for(const [label,key] of [['Quando','timing'],['Objetivo','goal'],['Observações','notes']])details.append(el('p',label+': '+(lead[key]||'Não indicado')));
  details.append(el('p','Marketing: '+(lead.marketing_consent?'sim':'não')),el('p','Medição: '+(lead.analytics_consent?'sim':'não')),el('p','Informação de privacidade: '+lead.privacy_version),el('p','UTMs: '+lead.utms));
  const history=el('div');let fetched=false;details.ontoggle=async()=>{if(details.open&&!fetched){try{const list=await api('leads/'+lead.id+'/history');history.replaceChildren();for(const row of list)history.append(el('p',new Date(row.created_at).toLocaleString('pt-PT')+' · '+row.action),el('pre',row.detail));fetched=true;}catch(e){history.textContent=e.message;}}};details.append(history);
- const remove=el('button','Eliminar dados deste pedido','button secondary');remove.onclick=async()=>{if(!confirm('Eliminar os dados pessoais e o histórico deste pedido? Esta ação é permanente.'))return;try{await api('leads/'+lead.id,'DELETE',{});await load();}catch(e){$('#crm-status').textContent=e.message;}};details.append(remove);card.append(details);return card;
+ const remove=el('button','Eliminar dados deste pedido','button secondary');remove.onclick=async()=>{if(!confirm('Eliminar os dados pessoais e o histórico deste pedido? Esta ação é permanente.'))return;try{await api('leads/'+lead.id,'DELETE',{});await load();}catch(e){$('#crm-status').textContent=e.message;}};details.append(remove);addActions(card,lead,select);card.append(details);return card;
 }
 $('#search').oninput=()=>data&&render();$('#status-filter').onchange=()=>{if(data){render();$('#leads').scrollLeft=0;}};$('#refresh').onclick=load;load();
+
+const leadForm=$('#lead-form'), serviceForm=$('#service-form');
+let editing=null, serviceId=null;
+const money=new Intl.NumberFormat('pt-PT',{style:'currency',currency:'EUR'});
+const showPrice=c=>c==null?'Valor a definir':money.format(c/100);
+const inputPrice=c=>c==null?'':(c/100).toFixed(2).replace('.',',');
+function cents(value){
+ const v=value.trim().replace(',','.');
+ if(!v)return null;
+ if(!/^\d{1,6}(\.\d{1,2})?$/.test(v))throw new Error('Indique um valor positivo com até duas casas decimais ou deixe em branco.');
+ return Math.round(Number(v)*100);
+}
+function addActions(card,lead,select){
+ const actions=el('div',undefined,'actions');
+ const wa=el('a','WhatsApp');
+ let number=lead.phone.replace(/\D/g,'').replace(/^00/,'');
+ if(number.length===9&&!/^\s*(\+|00)/.test(lead.phone))number='351'+number;
+ wa.href='https://wa.me/'+number;
+ wa.target='_blank';
+ wa.rel='noopener noreferrer';
+ const edit=el('button','Editar');
+ edit.onclick=()=>openLead(lead);
+ actions.append(wa,edit);
+ select.before(el('strong',showPrice(lead.price_cents),'amount'),actions);
+}
+function openLead(lead){
+ editing=lead;
+ leadForm.reset();
+ $('#edit-title').textContent=lead?'Editar lead':'Novo lead';
+ for(const key of ['name','phone','email','timing','goal','notes'])leadForm.elements[key].value=lead?.[key]||'';
+ const service=leadForm.elements.service;
+ service.replaceChildren(new Option('Selecionar…',''));
+ for(const item of data.catalog)service.add(new Option(item.name,item.name));
+ service.value=lead?.service||'';
+ leadForm.elements.price.value=inputPrice(lead?.price_cents);
+ service.onchange=()=>{leadForm.elements.price.value=inputPrice(data.catalog.find(s=>s.name===service.value)?.price_cents);};
+ leadForm.querySelector('[role=alert]').textContent='';
+ $('#editor').showModal();
+}
+$('#add-lead').onclick=()=>openLead(null);
+document.querySelectorAll('.cancel').forEach(button=>button.onclick=()=>button.closest('dialog').close());
+function listServices(){
+ $('#items').replaceChildren();
+ for(const item of data.catalog){
+  const row=el('div'),button=el('button','Editar preço');
+  button.onclick=()=>{
+   serviceId=item.id;
+   serviceForm.elements.name.value=item.name;
+   serviceForm.elements.name.readOnly=true;
+   serviceForm.elements.price.value=inputPrice(item.price_cents);
+   $('#save-service').textContent='Guardar preço';
+   serviceForm.elements.price.focus();
+  };
+  row.append(el('span',item.name),el('strong',showPrice(item.price_cents)),button);
+  $('#items').append(row);
+ }
+}
+serviceForm.onreset=()=>{
+ serviceId=null;
+ serviceForm.elements.name.readOnly=false;
+ $('#save-service').textContent='Criar serviço';
+ serviceForm.querySelector('[role=alert]').textContent='';
+};
+$('#services').onclick=()=>{serviceForm.reset();listServices();$('#catalog').showModal();};
+for(const form of [serviceForm,leadForm]){
+ form.onsubmit=async e=>{
+  e.preventDefault();
+  const button=form.querySelector('button:not([type])');
+  if(button.disabled)return;
+  button.disabled=true;
+  const message=form.querySelector('[role=alert]');
+  message.textContent='';
+  try{
+   const body=Object.fromEntries(new FormData(form));
+   body.price_cents=cents(body.price);
+   delete body.price;
+   if(form===serviceForm){
+    await api('services','POST',{...body,id:serviceId});
+    serviceForm.reset();
+    await load();
+    listServices();
+   }else{
+    await api(editing?'leads/'+editing.id:'leads',editing?'PUT':'POST',{...body,updated_at:editing?.updated_at});
+    $('#editor').close();
+    if(!editing){$('#search').value='';$('#status-filter').value='';$('#leads').scrollLeft=0;}
+    await load();
+   }
+  }catch(err){message.textContent=err.message;}
+  finally{button.disabled=false;}
+ };
+}
