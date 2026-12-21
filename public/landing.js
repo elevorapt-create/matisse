@@ -1,10 +1,10 @@
 const serviceData = [
- {name:'Mechas e iluminação',image:'editorial-cabelo.webp',description:'Luz e dimensão para um visual com a sua expressão. Conte-nos como imagina o seu próximo cabelo.'},
- {name:'Coloração personalizada',image:'hero-panoramico.webp',description:'Uma escolha de cor que começa por conhecer os seus objetivos, preferências e rotina.'},
- {name:'Cortes femininos',image:'editorial-tecnica.webp',description:'Forma, movimento e expressão. Partilhe o estilo que procura e como gosta de cuidar do seu cabelo.'},
- {name:'Alisamentos',image:'editorial-cabelo.webp',description:'Converse connosco sobre a sua textura, os cuidados atuais e o resultado que gostaria de alcançar.'},
- {name:'Visagismo',image:'hero-panoramico.webp',description:'Um olhar personalizado sobre a relação entre o cabelo, a sua imagem e a forma como se quer expressar.'},
- {name:'Consultoria de cor',image:'editorial-cuidado.webp',description:'Explore tonalidades e possibilidades antes de escolher o seu próximo visual. O ponto de partida é a sua identidade.'}
+ {name:'Mechas e iluminação',image:'mechas.webp',alt:'Mechas claras em cabelo ondulado',description:'Luz e dimensão para um visual com a sua expressão. Conte-nos como imagina o seu próximo cabelo.'},
+ {name:'Coloração personalizada',image:'cobre.webp',alt:'Cabelo acobreado com ondas suaves',description:'Uma escolha de cor que começa por conhecer os seus objetivos, preferências e rotina.'},
+ {name:'Cortes femininos',image:'corte.webp',alt:'Corte à altura do queixo com risca lateral',description:'Forma, movimento e expressão. Partilhe o estilo que procura e como gosta de cuidar do seu cabelo.'},
+ {name:'Alisamentos',image:'liso.webp',alt:'Cabelo loiro liso com franja',description:'Converse connosco sobre a sua textura, os cuidados atuais e o resultado que gostaria de alcançar.'},
+ {name:'Visagismo',image:'visagismo.webp',alt:'Ondas loiras a emoldurar o rosto',description:'Um olhar personalizado sobre a relação entre o cabelo, a sua imagem e a forma como se quer expressar.'},
+ {name:'Consultoria de cor',image:'tons.webp',alt:'Reflexos claros sobre uma base castanha',description:'Explore tonalidades e possibilidades antes de escolher o seu próximo visual. O ponto de partida é a sua identidade.'}
 ];
 const tabs = [...document.querySelectorAll('[data-tab]')];
 function selectService(index, focus = false) {
@@ -14,7 +14,7 @@ function selectService(index, focus = false) {
  panel.setAttribute('aria-labelledby',tabs[index].id);
  document.querySelector('#detail-title').textContent=service.name;
  document.querySelector('#detail-description').textContent=service.description;
- const image=document.querySelector('#detail-image');image.src='/assets/'+service.image;image.alt='Imagem editorial ilustrativa de '+service.name.toLowerCase()+', criada com IA';
+ const image=document.querySelector('#detail-image');image.src='/assets/'+service.image;image.alt=service.alt;image.width=service.image==="visagismo.webp"?1333:1440;image.height=service.image==="visagismo.webp"?2000:service.image==="cobre.webp"?1614:1920;
  document.querySelector('#detail-contact').dataset.service=service.name;
  if(focus)tabs[index].focus();
  document.dispatchEvent(new CustomEvent('matisse:view-service'));
