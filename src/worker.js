@@ -47,13 +47,20 @@ async function session(req, env) {
  return row ? hash : null;
 }
 function sessionCookie(req, value, maxAge) { return `matisse_session=${value}; HttpOnly; SameSite=Strict; Path=/api/admin; Max-Age=${maxAge}${new URL(req.url).protocol === 'https:' ? '; Secure' : ''}`; }
+async function readCredential(env){
+ const row=await env.DB.prepare('SELECT version,password_hash FROM admin_credential WHERE id=1').first();
+ return {version:row.version,spec:row.version===0?env.ADMIN_PASSWORD_HASH:row.password_hash};
+}
+async function derivePassword(password,salt,iterations){
+ const key = await crypto.subtle.importKey('raw', encoder.encode(password), 'PBKDF2', false, ['deriveBits']);
+ return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: encoder.encode(salt), iterations }, key, 256));
+}
 export async function passwordValid(password, spec) {
  if (typeof password !== 'string' || password.length > 256) return false;
  const legacy = /^[a-f0-9]{32}:[a-f0-9]{64}$/.test(spec || '');
  if (!legacy && !/^100000:[a-f0-9]{32}:[a-f0-9]{64}$/.test(spec || '')) return false;
  const [salt, expected] = (legacy ? spec : spec.slice(7)).split(':');
- const key = await crypto.subtle.importKey('raw', encoder.encode(password), 'PBKDF2', false, ['deriveBits']);
- const result = hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: encoder.encode(salt), iterations: legacy ? 310000 : 100000 }, key, 256));
+ const result=await derivePassword(password,salt,legacy?310000:100000);
  let diff = 0; for (let i = 0; i < result.length; i++) diff |= result.charCodeAt(i) ^ expected.charCodeAt(i);
  return diff === 0;
 }
@@ -95,16 +102,38 @@ async function handle(req, env) {
   await event(env,b.id,null,b.name,'browser').run(); return json({ saved: true });
  }
  if (path === '/api/admin/login' && req.method === 'POST') {
-  if (!env.ADMIN_PASSWORD_HASH) return json({ error: 'Acesso administrativo não configurado.' }, 503);
+  const credential=await readCredential(env);
+  if (!credential.spec) return json({ error: 'Acesso administrativo não configurado.' }, 503);
   if (!await rate(req, env, 'login', 5, 900)) return json({ error: 'Demasiadas tentativas. Tente mais tarde.' }, 429);
   const b = await readBody(req);
-  if (!await passwordValid(b.password, env.ADMIN_PASSWORD_HASH)) return json({ error: 'Credenciais inválidas.' }, 401);
+  if (!await passwordValid(b.password, credential.spec)) return json({ error: 'Credenciais inválidas.' }, 401);
   const id = hex(crypto.getRandomValues(new Uint8Array(32)));
-  await env.DB.batch([env.DB.prepare('DELETE FROM sessions WHERE expires_at<?').bind(Date.now()),env.DB.prepare('INSERT INTO sessions VALUES(?,?)').bind(await digest(id), Date.now()+8*3600000),audit(env,null,'login',{})]);
+  const [,created]=await env.DB.batch([env.DB.prepare('DELETE FROM sessions WHERE expires_at<?').bind(Date.now()),env.DB.prepare('INSERT INTO sessions SELECT ?,? FROM admin_credential WHERE id=1 AND version=?').bind(await digest(id), Date.now()+8*3600000,credential.version),audit(env,null,'login',{})]);
+  if(!created.meta.changes)return json({error:'Entre novamente.'},401);
   const res = json({ ok: true }); res.headers.set('Set-Cookie',sessionCookie(req,id,28800)); return res;
  }
  if (path.startsWith('/api/admin/')) {
   const auth = await session(req,env); if (!auth) return json({ error: 'Autenticação necessária.' }, 401);
+  if (path === '/api/admin/password' && req.method === 'POST') {
+   if (!await rate(req,env,'password',5,900)) return json({error:'Demasiadas tentativas. Tente novamente em 15 minutos.'},429);
+   const {current,password}=await readBody(req);
+   if(typeof password!=='string'||password.trim().length<12||password.length>256||password===current)
+    return json({error:'Escolha uma senha diferente, com 12 a 256 caracteres.'},422);
+   const credential=await readCredential(env);
+   if(!await passwordValid(current,credential.spec)) return json({error:'A senha atual está incorreta.'},403);
+   const salt=hex(crypto.getRandomValues(new Uint8Array(16)));
+   const hash=await derivePassword(password,salt,100000);
+   const [updated]=await env.DB.batch([
+    env.DB.prepare('UPDATE admin_credential SET version=version+1,password_hash=? WHERE id=1 AND version=? AND EXISTS (SELECT 1 FROM sessions WHERE id=? AND expires_at>?)')
+     .bind('100000:'+salt+':'+hash,credential.version,auth,Date.now()),
+    env.DB.prepare('DELETE FROM sessions WHERE changes()=1'),
+    env.DB.prepare("INSERT INTO audit SELECT ?,NULL,'admin','password_changed','{}',? WHERE changes()>0").bind(crypto.randomUUID(),new Date().toISOString())
+   ]);
+   if(!updated.meta.changes)return json({error:'Sessão expirada. Entre novamente.'},401);
+   const res=json({ok:true});
+   res.headers.set('Set-Cookie',sessionCookie(req,'',0));
+   return res;
+  }
   if (path === '/api/admin/logout' && req.method === 'POST') {
    await env.DB.batch([env.DB.prepare('DELETE FROM sessions WHERE id=?').bind(auth),audit(env,null,'logout',{})]);
    const res = json({ ok: true }); res.headers.set('Set-Cookie',sessionCookie(req,'',0)); return res;

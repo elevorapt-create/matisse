@@ -2,7 +2,7 @@ const $=s=>document.querySelector(s);let data=null;
 function el(tag,text,className){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(className)n.className=className;return n;}
 async function api(path,method='GET',body){const r=await fetch('/api/admin/'+path,{method,headers:method==='GET'?{}:{'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});const b=await r.json();if(!r.ok){if(r.status===401){document.querySelectorAll('dialog[open]').forEach(d=>d.close());$('#leads').replaceChildren();clearInbox();$('#crm').hidden=true;$('#login').hidden=false;}throw new Error(b.error||'Não foi possível concluir.');}return b;}
 let revision=0;
-async function load(){const current=++revision;try{const next=await api('leads');if(current!==revision)return;checkArrivals(next);data=next;$('#login').hidden=true;$('#crm').hidden=false;$('#crm-status').textContent='';renderStats();showView();}catch(e){$('#login-status').textContent=e.message;$('#crm-status').textContent=e.message;}}
+async function load(){const current=++revision;try{const next=await api('leads');if(current!==revision)return;checkArrivals(next);data=next;$('#login').hidden=true;$('#crm').hidden=false;$('#crm-status').textContent='';renderStats();showView();}catch(e){$('#login-status').textContent=sessionStorage.getItem('changed')?'Senha alterada. Entre com a nova senha.':e.message;sessionStorage.removeItem('changed');$('#crm-status').textContent=e.message;}}
 $('#login-form').onsubmit=async e=>{e.preventDefault();const button=e.target.querySelector('button');button.disabled=true;try{await api('login','POST',{password:$('#password').value});$('#password').value='';await load();}catch(error){$('#login-status').textContent=error.message;}finally{button.disabled=false;}};
 $('#logout').onclick=async()=>{try{await api('logout','POST',{});revision++;data=null;$('#groups').replaceChildren();$('#stats').replaceChildren();$('#leads').replaceChildren();clearInbox();$('#crm').hidden=true;$('#login').hidden=false;$('#login-status').textContent='Sessão terminada.';}catch(e){$('#crm-status').textContent=e.message;}};
 function renderStats(){
@@ -194,6 +194,7 @@ for(const form of [serviceForm,leadForm]){
 }
 const menu=[...document.querySelectorAll('.sidebar nav a')];
 function showView(){
+ if(location.hash==="#senha"&&!$("#security").open)openSecurity();
  const active=menu.find(a=>a.hash===location.hash)||menu[1];
  for(const link of menu){
   if(link===active)link.setAttribute('aria-current','page');
@@ -503,3 +504,28 @@ alertLabel();
 setInterval(poll,30000);
 window.addEventListener('focus',poll);
 load();
+
+function openSecurity(){
+ $('#security-error').textContent='';
+ $('#security').showModal();
+}
+$('#change-pass').onclick=openSecurity;
+$('#security').onclose=()=>{
+ $('#security-form').reset();
+ if(location.hash==='#senha')history.replaceState(null,'',location.pathname);
+};
+$('#security-form').onsubmit=async e=>{
+ e.preventDefault();
+ const error=$('#security-error');
+ const password=$('#new-pass').value;
+ if(password!==$('#repeat-pass').value){error.textContent='As duas senhas não coincidem.';return;}
+ const save=$('#save-pass');
+ save.disabled=true;
+ try{
+  await api('password','POST',{current:$('#current-pass').value,password});
+  $('#security-form').reset();
+  history.replaceState(null,'','/admin');sessionStorage.setItem('changed','1');
+  location.reload();
+ }catch(err){error.textContent=err.message;}
+ finally{save.disabled=false;}
+};

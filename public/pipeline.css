@@ -189,3 +189,11 @@ dialog footer{padding:0!important}
  #week-board{grid-template-columns:repeat(7,minmax(208px,65%))}
  .week-nav strong{margin:0;width:100%}
 }
+.account{margin-top:auto}
+#change-pass{font:13px Arial;padding:15px 16px;cursor:pointer;background:transparent;color:white;border:0;border-radius:8px}
+#change-pass:hover{background:#ffffff18}
+#security{max-width:min(460px,94vw);padding:24px}
+@media(max-width:900px){
+ .sidebar .account{grid-column:2;grid-row:1;align-self:center;margin:0}
+ .sidebar .account button{font-size:12px;padding:7px 10px}
+}
